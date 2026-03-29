@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能医疗数据处理系统 - 监控面板</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --primary: #1a73e8;
+            --primary-dark: #1557b0;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --success: #28a745;
+            --info: #17a2b8;
+            --bg: #f0f2f5;
+            --card-bg: #ffffff;
+            --text: #333;
+            --text-muted: #888;
+            --border: #e0e0e0;
+            --shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, var(--primary), #0d47a1);
+            color: white;
+            padding: 0 24px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .header h1 { font-size: 20px; font-weight: 600; }
+        .header .status { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+        .header .status .dot { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        
+        /* Layout */
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        
+        /* Overview Cards */
+        .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .stat-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s;
+        }
+        .stat-card:hover { transform: translateY(-2px); }
+        .stat-card .label { font-size: 13px; color: var(--text-muted); margin-bottom: 8px; }
+        .stat-card .value { font-size: 32px; font-weight: 700; }
+        .stat-card .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+        .stat-card.patients .value { color: var(--primary); }
+        .stat-card.devices .value { color: var(--success); }
+        .stat-card.alerts .value { color: var(--danger); }
+        .stat-card.data .value { color: var(--info); }
+        
+        /* Section */
+        .section { margin-bottom: 24px; }
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        /* Patient Cards */
+        .patients-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+        .patient-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: var(--shadow);
+            border-left: 4px solid var(--success);
+            transition: all 0.2s;
+        }
+        .patient-card.warning { border-left-color: var(--warning); }
+        .patient-card.danger { border-left-color: var(--danger); animation: alertPulse 1s infinite; }
+        @keyframes alertPulse { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 0 12px rgba(220,53,69,0.4); } }
+        
+        .patient-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .patient-name { font-weight: 600; font-size: 15px; }
+        .patient-status { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+        .patient-status.normal { background: #e8f5e9; color: #2e7d32; }
+        .patient-status.warning { background: #fff3e0; color: #e65100; }
+        .patient-status.critical { background: #ffebee; color: #c62828; }
+        
+        .vitals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .vital-item { text-align: center; padding: 8px; background: #f8f9fa; border-radius: 8px; }
+        .vital-item .metric-label { font-size: 11px; color: var(--text-muted); }
+        .vital-item .metric-value { font-size: 20px; font-weight: 700; margin: 2px 0; }
+        .vital-item .metric-unit { font-size: 11px; color: var(--text-muted); }
+        .vital-item .metric-value.abnormal { color: var(--danger); }
+        
+        /* Charts */
+        .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 16px; }
+        .chart-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+        }
+        .chart-card h3 { font-size: 14px; margin-bottom: 12px; color: var(--text-muted); }
+        .chart-container { position: relative; height: 250px; }
+        
+        /* Alerts Table */
+        .alerts-table { width: 100%; border-collapse: collapse; }
+        .alerts-table th { text-align: left; padding: 12px; background: #f8f9fa; font-size: 13px; color: var(--text-muted); border-bottom: 2px solid var(--border); }
+        .alerts-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+        .alerts-table tr:hover { background: #f8f9fa; }
+        .alert-badge { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .alert-badge.RED { background: #ffebee; color: #c62828; }
+        .alert-badge.ORANGE { background: #fff3e0; color: #e65100; }
+        .alert-badge.YELLOW { background: #fffde7; color: #f57f17; }
+        
+        .btn { padding: 6px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-sm { padding: 4px 10px; font-size: 11px; }
+        
+        /* Login */
+        .login-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000;
+        }
+        .login-box {
+            background: white; border-radius: 16px; padding: 40px;
+            width: 400px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .login-box h2 { text-align: center; margin-bottom: 8px; color: var(--text); }
+        .login-box .subtitle { text-align: center; color: var(--text-muted); margin-bottom: 24px; font-size: 14px; }
+        .login-box input {
+            width: 100%; padding: 12px 16px; border: 1px solid var(--border);
+            border-radius: 8px; font-size: 14px; margin-bottom: 12px;
+        }
+        .login-box input:focus { outline: none; border-color: var(--primary); }
+        .login-box .login-btn {
+            width: 100%; padding: 12px; background: var(--primary); color: white;
+            border: none; border-radius: 8px; font-size: 16px; cursor: pointer;
+            font-weight: 600;
+        }
+        .login-box .login-btn:hover { background: var(--primary-dark); }
+        .login-box .demo-info { margin-top: 16px; font-size: 12px; color: var(--text-muted); text-align: center; }
+        
+        .hidden { display: none !important; }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .patients-grid { grid-template-columns: 1fr; }
+            .charts-grid { grid-template-columns: 1fr; }
+            .overview { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginOverlay" class="login-overlay">
+        <div class="login-box">
+            <h2>🏥 智能医疗数据系统</h2>
+            <p class="subtitle">Smart Medical Data Processing System</p>
+            <input type="text" id="username" placeholder="用户名" value="admin">
+            <input type="password" id="password" placeholder="密码" value="admin123">
+            <button class="login-btn" onclick="login()">登 录</button>
+            <div class="demo-info">
+                演示账号: admin/admin123 | doctor/doctor123 | patient/patient123
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard" class="hidden">
+        <div class="header">
+            <h1>🏥 智能医疗数据处理系统</h1>
+            <div class="status">
+                <span id="timeDisplay"></span>
+                <div class="dot"></div>
+                <span>实时监控中</span>
+                <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:white;" onclick="logout()">退出</button>
+            </div>
+        </div>
+        
+        <div class="container">
+            <!-- Overview -->
+            <div class="overview">
+                <div class="stat-card patients">
+                    <div class="label">👤 监测患者数</div>
+                    <div class="value" id="totalPatients">5</div>
+                    <div class="sub">全部在线</div>
+                </div>
+                <div class="stat-card devices">
+                    <div class="label">📡 活跃设备</div>
+                    <div class="value" id="activeDevices">5</div>
+                    <div class="sub">设备正常运行</div>
+                </div>
+                <div class="stat-card alerts">
+                    <div class="label">🚨 活跃告警</div>
+                    <div class="value" id="activeAlerts">0</div>
+                    <div class="sub">需要关注</div>
+                </div>
+                <div class="stat-card data">
+                    <div class="label">📊 今日数据点</div>
+                    <div class="value" id="dataPoints">0</div>
+                    <div class="sub">已采集处理</div>
+                </div>
+            </div>
+            
+            <!-- Patient Monitoring -->
+            <div class="section">
+                <div class="section-title">👥 实时患者监测</div>
+                <div class="patients-grid" id="patientsGrid"></div>
+            </div>
+            
+            <!-- Charts -->
+            <div class="section">
+                <div class="section-title">📈 趋势图表</div>
+                <div class="charts-grid">
+                    <div class="chart-card">
+                        <h3>心率趋势 (最近 30s)</h3>
+                        <div class="chart-container">
+                            <canvas id="hrChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>血氧饱和度趋势 (最近 30s)</h3>
+                        <div class="chart-container">
+                            <canvas id="spo2Chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Alerts -->
+            <div class="section">
+                <div class="section-title">🚨 最新告警记录</div>
+                <div class="chart-card">
+                    <table class="alerts-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>患者ID</th>
+                                <th>级别</th>
+                                <th>类型</th>
+                                <th>详情</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alertsTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =================== State ===================
+        const API_BASE = window.location.origin.includes('localhost') ? 'http://localhost:5000' : '/api';
+        let authToken = null;
+        let patients = {};
+        let alertHistory = [];
+        let dataPointCount = 0;
+        let hrChart, spo2Chart;
+        let hrData = {};
+        let spo2Data = {};
+        
+        const MAX_CHART_POINTS = 30;
+        
+        // =================== Auth ===================
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                // Try API gateway first, fallback to direct user-service
+                let resp;
+                try {
+                    resp = await fetch(`${API_BASE}/api/v1/auth/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username, password }),
+                    });
+                } catch {
+                    resp = await fetch('http://localhost:5001/api/v1/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username, password }),
+                    });
+                }
+                
+                const data = await resp.json();
+                if (resp.ok && data.token) {
+                    authToken = data.token;
+                    document.getElementById('loginOverlay').classList.add('hidden');
+                    document.getElementById('dashboard').classList.remove('hidden');
+                    initDashboard();
+                } else {
+                    alert(data.error || '登录失败');
+                }
+            } catch (e) {
+                // Demo mode: skip auth
+                console.warn('API not available, entering demo mode');
+                authToken = 'demo-mode';
+                document.getElementById('loginOverlay').classList.add('hidden');
+                document.getElementById('dashboard').classList.remove('hidden');
+                initDashboard();
+            }
+        }
+        
+        function logout() {
+            authToken = null;
+            document.getElementById('dashboard').classList.add('hidden');
+            document.getElementById('loginOverlay').classList.remove('hidden');
+        }
+        
+        // =================== Dashboard Init ===================
+        function initDashboard() {
+            initPatients();
+            initCharts();
+            updateTime();
+            setInterval(updateTime, 1000);
+            setInterval(simulateData, 1000);
+            setInterval(fetchAlerts, 10000);
+        }
+        
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('timeDisplay').textContent = 
+                now.toLocaleString('zh-CN', { hour12: false });
+        }
+        
+        // =================== Patient Simulation ===================
+        function initPatients() {
+            const names = ['张三', '李四', '王五', '赵六', '钱七'];
+            for (let i = 1; i <= 5; i++) {
+                const pid = `P${String(i).padStart(4, '0')}`;
+                patients[pid] = {
+                    id: pid,
+                    name: names[i-1],
+                    heartRate: 70 + Math.random() * 15,
+                    spo2: 96 + Math.random() * 3,
+                    systolic: 115 + Math.random() * 15,
+                    diastolic: 75 + Math.random() * 10,
+                    temp: 36.2 + Math.random() * 0.6,
+                    steps: Math.floor(Math.random() * 5000),
+                    status: 'normal',
+                    alerts: [],
+                };
+                hrData[pid] = [];
+                spo2Data[pid] = [];
+            }
+            renderPatients();
+        }
+        
+        function simulateData() {
+            let totalAlerts = 0;
+            
+            for (const [pid, p] of Object.entries(patients)) {
+                // Simulate vital signs with random walk
+                p.heartRate += (Math.random() - 0.5) * 4;
+                p.heartRate = Math.max(45, Math.min(160, p.heartRate));
+                
+                p.spo2 += (Math.random() - 0.5) * 0.6;
+                p.spo2 = Math.max(82, Math.min(100, p.spo2));
+                
+                p.systolic += (Math.random() - 0.5) * 3;
+                p.systolic = Math.max(90, Math.min(180, p.systolic));
+                
+                p.diastolic += (Math.random() - 0.5) * 2;
+                p.diastolic = Math.max(60, Math.min(120, p.diastolic));
+                
+                p.temp += (Math.random() - 0.5) * 0.1;
+                p.temp = Math.max(35.5, Math.min(40, p.temp));
+                
+                p.steps += Math.floor(Math.random() * 10);
+                
+                // Random anomaly injection (~3% chance)
+                if (Math.random() < 0.03) {
+                    const anomalyType = Math.random();
+                    if (anomalyType < 0.3) p.heartRate = 120 + Math.random() * 40;
+                    else if (anomalyType < 0.6) p.spo2 = 82 + Math.random() * 7;
+                    else p.systolic = 150 + Math.random() * 30;
+                }
+                
+                // Check alerts
+                p.alerts = [];
+                if (p.heartRate > 120) p.alerts.push('心动过速');
+                if (p.heartRate < 50) p.alerts.push('心动过缓');
+                if (p.spo2 < 92) p.alerts.push('低血氧');
+                if (p.systolic > 140) p.alerts.push('高血压');
+                if (p.temp > 37.5) p.alerts.push('发热');
+                
+                if (p.alerts.length > 0) {
+                    p.status = p.spo2 < 85 || p.heartRate > 150 ? 'critical' : 'warning';
+                    totalAlerts++;
+                    
+                    // Add to alert history
+                    if (Math.random() < 0.3) {
+                        addAlert(pid, p.alerts[0], p);
+                    }
+                } else {
+                    p.status = 'normal';
+                }
+                
+                // Update chart data
+                hrData[pid].push(Math.round(p.heartRate * 10) / 10);
+                spo2Data[pid].push(Math.round(p.spo2 * 10) / 10);
+                if (hrData[pid].length > MAX_CHART_POINTS) hrData[pid].shift();
+                if (spo2Data[pid].length > MAX_CHART_POINTS) spo2Data[pid].shift();
+                
+                dataPointCount++;
+            }
+            
+            // Update UI
+            document.getElementById('activeAlerts').textContent = totalAlerts;
+            document.getElementById('dataPoints').textContent = dataPointCount.toLocaleString();
+            renderPatients();
+            updateCharts();
+        }
+        
+        function renderPatients() {
+            const grid = document.getElementById('patientsGrid');
+            grid.innerHTML = '';
+            
+            for (const [pid, p] of Object.entries(patients)) {
+                const statusClass = p.status === 'critical' ? 'danger' : p.status === 'warning' ? 'warning' : '';
+                const statusText = p.status === 'critical' ? '危急' : p.status === 'warning' ? '警告' : '正常';
+                const statusBadge = p.status === 'critical' ? 'critical' : p.status === 'warning' ? 'warning' : 'normal';
+                
+                grid.innerHTML += `
+                    <div class="patient-card ${statusClass}">
+                        <div class="patient-header">
+                            <div>
+                                <span class="patient-name">${p.name} (${pid})</span>
+                            </div>
+                            <span class="patient-status ${statusBadge}">${statusText}</span>
+                        </div>
+                        <div class="vitals">
+                            <div class="vital-item">
+                                <div class="metric-label">❤️ 心率</div>
+                                <div class="metric-value ${p.heartRate > 120 || p.heartRate < 50 ? 'abnormal' : ''}">${Math.round(p.heartRate)}</div>
+                                <div class="metric-unit">bpm</div>
+                            </div>
+                            <div class="vital-item">
+                                <div class="metric-label">🫁 血氧</div>
+                                <div class="metric-value ${p.spo2 < 92 ? 'abnormal' : ''}">${Math.round(p.spo2 * 10) / 10}</div>
+                                <div class="metric-unit">%SpO₂</div>
+                            </div>
+                            <div class="vital-item">
+                                <div class="metric-label">💉 血压</div>
+                                <div class="metric-value ${p.systolic > 140 ? 'abnormal' : ''}">${Math.round(p.systolic)}/${Math.round(p.diastolic)}</div>
+                                <div class="metric-unit">mmHg</div>
+                            </div>
+                            <div class="vital-item">
+                                <div class="metric-label">🌡️ 体温</div>
+                                <div class="metric-value ${p.temp > 37.5 ? 'abnormal' : ''}">${p.temp.toFixed(1)}</div>
+                                <div class="metric-unit">°C</div>
+                            </div>
+                            <div class="vital-item">
+                                <div class="metric-label">🚶 步数</div>
+                                <div class="metric-value">${p.steps.toLocaleString()}</div>
+                                <div class="metric-unit">步</div>
+                            </div>
+                            <div class="vital-item">
+                                <div class="metric-label">⚠️ 状态</div>
+                                <div class="metric-value" style="font-size:14px;">${p.alerts.length > 0 ? p.alerts.join(', ') : '正常'}</div>
+                                <div class="metric-unit">&nbsp;</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+        
+        // =================== Charts ===================
+        function initCharts() {
+            const patientIds = Object.keys(patients);
+            const colors = ['#1a73e8', '#e91e63', '#4caf50', '#ff9800', '#9c27b0'];
+            
+            hrChart = new Chart(document.getElementById('hrChart'), {
+                type: 'line',
+                data: {
+                    labels: Array(MAX_CHART_POINTS).fill(''),
+                    datasets: patientIds.map((pid, i) => ({
+                        label: patients[pid].name,
+                        data: [],
+                        borderColor: colors[i],
+                        backgroundColor: colors[i] + '20',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: false,
+                    })),
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    scales: {
+                        y: { min: 40, max: 180, title: { display: true, text: 'bpm' } },
+                    },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+                },
+            });
+            
+            spo2Chart = new Chart(document.getElementById('spo2Chart'), {
+                type: 'line',
+                data: {
+                    labels: Array(MAX_CHART_POINTS).fill(''),
+                    datasets: patientIds.map((pid, i) => ({
+                        label: patients[pid].name,
+                        data: [],
+                        borderColor: colors[i],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: false,
+                    })),
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    scales: {
+                        y: { min: 80, max: 100, title: { display: true, text: '%SpO₂' } },
+                    },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+                },
+            });
+        }
+        
+        function updateCharts() {
+            const patientIds = Object.keys(patients);
+            patientIds.forEach((pid, i) => {
+                hrChart.data.datasets[i].data = hrData[pid];
+                spo2Chart.data.datasets[i].data = spo2Data[pid];
+            });
+            hrChart.update('none');
+            spo2Chart.update('none');
+        }
+        
+        // =================== Alerts ===================
+        function addAlert(patientId, type, vitals) {
+            const levels = ['YELLOW', 'ORANGE', 'RED'];
+            const level = vitals.spo2 < 85 || vitals.heartRate > 150 ? 'RED' : 
+                         vitals.heartRate > 130 ? 'ORANGE' : 'YELLOW';
+            
+            alertHistory.unshift({
+                time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+                patientId,
+                level,
+                type,
+                detail: `HR=${Math.round(vitals.heartRate)}, SpO₂=${vitals.spo2.toFixed(1)}, BP=${Math.round(vitals.systolic)}/${Math.round(vitals.diastolic)}`,
+            });
+            
+            if (alertHistory.length > 20) alertHistory.pop();
+            renderAlerts();
+        }
+        
+        function renderAlerts() {
+            const tbody = document.getElementById('alertsTable');
+            tbody.innerHTML = alertHistory.map(a => `
+                <tr>
+                    <td>${a.time}</td>
+                    <td>${a.patientId}</td>
+                    <td><span class="alert-badge ${a.level}">${a.level}</span></td>
+                    <td>${a.type}</td>
+                    <td>${a.detail}</td>
+                    <td><button class="btn btn-primary btn-sm">确认</button></td>
+                </tr>
+            `).join('');
+        }
+        
+        async function fetchAlerts() {
+            if (!authToken || authToken === 'demo-mode') return;
+            try {
+                const resp = await fetch('http://localhost:5003/api/v1/alerts?limit=10', {
+                    headers: { 'Authorization': `Bearer ${authToken}` },
+                });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    // Merge with simulated alerts
+                }
+            } catch {}
+        }
+        
+        // Enter key support for login
+        document.getElementById('password').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') login();
+        });
+    </script>
+</body>
+</html>
